@@ -1,0 +1,34 @@
+import Foundation
+
+/// A persistent on-disk cache of evaluated 3D geometry, keyed by the structural hash of the
+/// node tree that produced it.
+///
+/// Cadova's evaluation cache lives inside an ``EvaluationContext`` and normally dies with the
+/// process. Passing a `PersistentCache` to ``ModelFileGenerator/init(persistentCache:)`` causes
+/// evaluated 3D sub-trees to be written to disk after the first run and reloaded on subsequent
+/// runs, dramatically speeding up tight iteration loops where most of the geometry is unchanged.
+///
+/// ### Limitations (initial release)
+/// - Only 3D sub-trees are persisted; 2D evaluation already completes in milliseconds.
+/// - Sub-trees whose result carries a material mapping are not persisted. Manifold's
+///   `OriginalID` provenance is not currently preserved across the serialization round-trip.
+///   In practice this means any geometry that has had a material applied via
+///   `applyMaterial(...)` falls back to the in-memory cache only.
+/// - Cache eviction is not yet implemented; you may clear the cache by deleting `directory`.
+///
+/// ### Example
+/// ```swift
+/// let cache = PersistentCache(directory: URL(fileURLWithPath: ".build/cadova-cache"))
+/// let generator = ModelFileGenerator(persistentCache: cache)
+/// let file = try await generator.build(named: "thing") { Box(x: 10, y: 10, z: 10) }
+/// _ = try await file.data()
+/// ```
+public struct PersistentCache: Sendable {
+    public let directory: URL
+    public let maxBytes: Int
+
+    public init(directory: URL, maxBytes: Int = 1_000_000_000) {
+        self.directory = directory
+        self.maxBytes = maxBytes
+    }
+}

@@ -1,0 +1,63 @@
+import Foundation
+import CryptoKit
+
+internal actor DiskCacheLayer {
+    let baseDirectory: URL
+
+    init(persistentCache: PersistentCache) throws {
+        self.baseDirectory = persistentCache.directory
+            .appendingPathComponent("v1", isDirectory: true)
+            .appendingPathComponent("3d", isDirectory: true)
+        try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
+    }
+
+    func read(key: String) -> MeshBlob3D? {
+        let url = url(for: key)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        do {
+            return try MeshBlobCoder.decode(data)
+        } catch {
+            logger.warning("Persistent cache: failed to decode \(url.lastPathComponent): \(error). Discarding.")
+            try? FileManager.default.removeItem(at: url)
+            return nil
+        }
+    }
+
+    func write(key: String, blob: MeshBlob3D) {
+        let url = url(for: key)
+        let tmp = url.appendingPathExtension("tmp-\(UUID().uuidString)")
+        let data = MeshBlobCoder.encode(blob)
+        do {
+            try data.write(to: tmp, options: .atomic)
+            try FileManager.default.replaceItem(at: url, withItemAt: tmp,
+                                                backupItemName: nil, options: [], resultingItemURL: nil)
+        } catch CocoaError.fileNoSuchFile {
+            // replaceItem requires the destination to exist; on first write fall back to move.
+            do {
+                try FileManager.default.moveItem(at: tmp, to: url)
+            } catch {
+                logger.warning("Persistent cache: failed to move \(tmp.lastPathComponent) to \(url.lastPathComponent): \(error)")
+                try? FileManager.default.removeItem(at: tmp)
+            }
+        } catch {
+            logger.warning("Persistent cache: failed to write \(url.lastPathComponent): \(error)")
+            try? FileManager.default.removeItem(at: tmp)
+        }
+    }
+
+    private func url(for key: String) -> URL {
+        baseDirectory.appendingPathComponent("\(key).mesh", isDirectory: false)
+    }
+}
+
+internal enum DiskCacheKey {
+    /// Computes a stable disk key for a node tree.
+    /// Uses JSON-with-sorted-keys to match Cadova's `GeometryNode` Codable form deterministically.
+    static func compute<D: Dimensionality>(for node: D.Node) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(node)
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}

@@ -35,11 +35,22 @@ public struct ModelFileGenerator {
         return try await ModelFileGenerator().build(named: name, options: options, content: content)
     }
 
-    private let evaluationContext = EvaluationContext()
+    private let evaluationContext: EvaluationContext
 
-    /// Creates a ``ModelFileGenerator`` instance. Instances maintain a cache, allowing improved
-    /// performance when performing multiple, subsequent builds.
-    public init() {}
+    /// Creates a ``ModelFileGenerator`` instance. Instances maintain an in-memory cache,
+    /// allowing improved performance when performing multiple subsequent builds.
+    public init() {
+        self.evaluationContext = EvaluationContext()
+    }
+
+    /// Creates a ``ModelFileGenerator`` with an on-disk persistent cache.
+    ///
+    /// Evaluated 3D geometry is written to the cache after the first run and reloaded on
+    /// subsequent runs, dramatically speeding up tight iteration loops where most sub-trees
+    /// are unchanged. See ``PersistentCache`` for limitations.
+    public init(persistentCache: PersistentCache) {
+        self.evaluationContext = EvaluationContext(persistentCache: persistentCache)
+    }
 
     // Phase 1 instrumentation — remove before merging upstream.
     public func dumpCacheStats() async {

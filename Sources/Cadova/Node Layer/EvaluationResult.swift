@@ -74,4 +74,14 @@ public struct EvaluationResult<D: Dimensionality>: Sendable {
     }
 
     internal static var empty: Self { try! .init(concrete: .empty, materialMapping: [:]) }
+
+    /// Whether this result carries no material-mapping information and may safely be
+    /// persisted via the on-disk cache.
+    internal var isEligibleForPersistentCache: Bool { materialMapping.isEmpty }
+
+    /// Construct a result from cached parts with no material mapping. Used by the persistent
+    /// cache when hydrating an evaluation from disk.
+    internal init(cachedParts: [D.Concrete]) throws {
+        try self.init(parts: cachedParts, materialMapping: [:])
+    }
 }
