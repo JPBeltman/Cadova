@@ -6,15 +6,25 @@ import Manifold3D
 internal actor GeometryCache<D: Dimensionality> {
     private var entries: [D.Node: Task<D.Node.Result, any Error>] = [:]
 
+    // Phase 1 instrumentation — remove before merging upstream.
+    private(set) var hits: Int = 0
+    private(set) var misses: Int = 0
+    private(set) var evalTimeSeconds: Double = 0
+
     func result(for node: D.Node, in context: EvaluationContext) async throws -> D.Node.Result {
         guard !node.isEmpty else { return .empty }
 
-        if let cached = try await entries[node]?.value {
-            return cached
+        if let existing = entries[node] {
+            hits += 1
+            return try await existing.value
         }
+        misses += 1
         let task = Task { try await node.evaluate(in: context).baked() }
         entries[node] = task
-        return try await task.value
+        let start = Date()
+        let result = try await task.value
+        evalTimeSeconds += Date().timeIntervalSince(start)
+        return result
     }
 
     func declareGenerator(for node: D.Node, generator: @escaping @Sendable () async throws -> D.Node.Result) async throws {

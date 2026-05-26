@@ -6,6 +6,20 @@ public struct EvaluationContext: Sendable {
     internal let cache3D = GeometryCache<D3>()
 
     internal init() {}
+
+    // Phase 1 instrumentation — remove before merging upstream.
+    public func dumpCacheStats() async {
+        let h2 = await cache2D.hits, m2 = await cache2D.misses, t2 = await cache2D.evalTimeSeconds, c2 = await cache2D.count
+        let h3 = await cache3D.hits, m3 = await cache3D.misses, t3 = await cache3D.evalTimeSeconds, c3 = await cache3D.count
+        print("--- Cadova cache stats ---")
+        print(String(format: "  2D: hits=%d misses=%d entries=%d evalTime=%.3fs", h2, m2, c2, t2))
+        print(String(format: "  3D: hits=%d misses=%d entries=%d evalTime=%.3fs", h3, m3, c3, t3))
+        let totalHits = h2 + h3, totalMisses = m2 + m3, totalTime = t2 + t3
+        let hitRate = (totalHits + totalMisses) == 0 ? 0 : 100.0 * Double(totalHits) / Double(totalHits + totalMisses)
+        print(String(format: "  total: hits=%d misses=%d hit-rate=%.1f%% evalTime=%.3fs",
+                     totalHits, totalMisses, hitRate, totalTime))
+        print("--------------------------")
+    }
 }
 
 internal extension EvaluationContext {

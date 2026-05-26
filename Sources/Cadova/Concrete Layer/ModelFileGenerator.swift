@@ -36,10 +36,15 @@ public struct ModelFileGenerator {
     }
 
     private let evaluationContext = EvaluationContext()
-    
+
     /// Creates a ``ModelFileGenerator`` instance. Instances maintain a cache, allowing improved
     /// performance when performing multiple, subsequent builds.
     public init() {}
+
+    // Phase 1 instrumentation — remove before merging upstream.
+    public func dumpCacheStats() async {
+        await evaluationContext.dumpCacheStats()
+    }
 
     /// Renders a model to a standard file format based on the provided geometry.
     ///
