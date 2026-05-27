@@ -25,6 +25,7 @@ public struct Mesh<Vertex: Hashable & Sendable>: Shape3D {
     let lookup: @Sendable (Vertex) -> Vector3D
     let cacheName: String
     let cacheParameters: [any CacheKey]
+    internal let meshData: MeshData
 
     internal init<Face: Sequence<Vertex>, FaceList: Sequence<Face>>(
         faces: FaceList,
@@ -32,10 +33,12 @@ public struct Mesh<Vertex: Hashable & Sendable>: Shape3D {
         cacheParameters: [any Hashable & Sendable & Codable],
         value lookup: @escaping @Sendable (Vertex) -> Vector3D
     ){
-        self.faces = faces.map { Array($0) }
+        let materializedFaces = faces.map { Array($0) }
+        self.faces = materializedFaces
         self.lookup = lookup
         self.cacheName = cacheName
         self.cacheParameters = cacheParameters
+        self.meshData = Self.buildMeshData(faces: materializedFaces, lookup: lookup)
     }
 
     public var body: any Geometry3D {
@@ -44,7 +47,10 @@ public struct Mesh<Vertex: Hashable & Sendable>: Shape3D {
         }
     }
 
-    internal var meshData: MeshData {
+    private static func buildMeshData(
+        faces: [[Vertex]],
+        lookup: @Sendable (Vertex) -> Vector3D
+    ) -> MeshData {
         var vertices: [Vector3D] = []
         var keyIndices: [Vertex: Int] = [:]
 
