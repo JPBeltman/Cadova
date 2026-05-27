@@ -24,7 +24,16 @@ internal struct Logger: Sendable {
         }
     }
 
-    static let minimumLevel: Level = {
+    /// The minimum level at which log messages are emitted. Initialized from
+    /// `CADOVA_LOG_LEVEL` if set, otherwise `.info`. Internal callers can
+    /// adjust it at runtime (e.g. to bump to `.debug` for a single noisy
+    /// operation).
+    ///
+    /// Racy reads of an enum value are harmless here — the worst case is one
+    /// extra (or missing) log line right at a level transition — so
+    /// `nonisolated(unsafe)` is the appropriate escape hatch under Swift 6
+    /// strict concurrency.
+    nonisolated(unsafe) static var minimumLevel: Level = {
         if let envLevel = ProcessInfo.processInfo.environment["CADOVA_LOG_LEVEL"]?.lowercased() {
             switch envLevel {
             case "debug": return .debug
