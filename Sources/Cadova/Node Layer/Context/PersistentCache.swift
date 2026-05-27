@@ -8,13 +8,21 @@ import Foundation
 /// evaluated 3D sub-trees to be written to disk after the first run and reloaded on subsequent
 /// runs, dramatically speeding up tight iteration loops where most of the geometry is unchanged.
 ///
-/// ### Limitations (initial release)
+/// ### Limitations
 /// - Only 3D sub-trees are persisted; 2D evaluation already completes in milliseconds.
 /// - Sub-trees whose result carries a material mapping are not persisted. Manifold's
 ///   `OriginalID` provenance is not currently preserved across the serialization round-trip.
 ///   In practice this means any geometry that has had a material applied via
 ///   `applyMaterial(...)` falls back to the in-memory cache only.
-/// - Cache eviction is not yet implemented; you may clear the cache by deleting `directory`.
+/// - Trivial leaf nodes (primitive shapes and transforms) are deliberately not persisted —
+///   recomputing them is cheaper than the cache round-trip.
+/// - Stored blobs are byte-for-byte the host's in-memory representation and are tagged
+///   with an architecture/endianness marker; they cannot be shared between machines.
+///
+/// ### Eviction
+/// On construction, entries beyond `maxBytes` (oldest by file modification date) are
+/// evicted in a background task. Reading a cached entry touches its modification date
+/// so frequently-used entries stay alive.
 ///
 /// ### Example
 /// ```swift

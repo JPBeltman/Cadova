@@ -5,6 +5,10 @@ import Manifold3D
 
 internal actor GeometryCache<D: Dimensionality> {
     private var entries: [D.Node: Task<D.Node.Result, any Error>] = [:]
+    // Disk-cache keys are deterministic per node and expensive to compute (full
+    // JSON encode + SHA256). Memoize them so each unique node is encoded once
+    // per process, not once per cache lookup. nil means "we tried and failed".
+    private var diskKeys: [D.Node: String?] = [:]
 
     func result(for node: D.Node, in context: EvaluationContext) async throws -> D.Node.Result {
         guard !node.isEmpty else { return .empty }
@@ -34,9 +38,25 @@ internal actor GeometryCache<D: Dimensionality> {
 
     // MARK: - Persistent cache integration (3D only)
 
+    private func diskKey(for node: D.Node) -> String? {
+        if let cached = diskKeys[node] {
+            return cached
+        }
+        let key: String?
+        do {
+            key = try DiskCacheKey.compute(for: node)
+        } catch {
+            logger.warning("Persistent cache: failed to compute key: \(error). Skipping cache for this subtree.")
+            key = nil
+        }
+        diskKeys[node] = key
+        return key
+    }
+
     private func tryReadDisk(node: D.Node, context: EvaluationContext) async -> D.Node.Result? {
         guard D.self is D3.Type, let disk = context.diskCache else { return nil }
-        guard let key = try? DiskCacheKey.compute(for: node) else { return nil }
+        guard node.shouldUseDiskCache else { return nil }
+        guard let key = diskKey(for: node) else { return nil }
         guard let blob = await disk.read(key: key) else { return nil }
         guard let result = PersistentCacheBridge.hydrate(blob: blob) else { return nil }
         return (result as Any) as? D.Node.Result
@@ -44,8 +64,9 @@ internal actor GeometryCache<D: Dimensionality> {
 
     private func tryWriteDisk(node: D.Node, result: D.Node.Result, context: EvaluationContext) async {
         guard D.self is D3.Type, let disk = context.diskCache else { return }
+        guard node.shouldUseDiskCache else { return }
         guard let blob = PersistentCacheBridge.blob(from: (result as Any) as! EvaluationResult<D3>) else { return }
-        guard let key = try? DiskCacheKey.compute(for: node) else { return }
+        guard let key = diskKey(for: node) else { return }
         await disk.write(key: key, blob: blob)
     }
 }

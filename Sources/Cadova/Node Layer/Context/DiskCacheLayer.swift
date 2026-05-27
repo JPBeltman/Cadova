@@ -3,16 +3,23 @@ import CryptoKit
 
 internal actor DiskCacheLayer {
     let baseDirectory: URL
+    private let maxBytes: Int
 
     init(persistentCache: PersistentCache) throws {
         self.baseDirectory = persistentCache.directory
             .appendingPathComponent("v1", isDirectory: true)
             .appendingPathComponent("3d", isDirectory: true)
+        self.maxBytes = persistentCache.maxBytes
         try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
-        evictIfNeeded(budget: persistentCache.maxBytes)
+        // Run eviction off the init critical path so it can't block the first build.
+        let directory = self.baseDirectory
+        let budget = self.maxBytes
+        Task.detached(priority: .background) {
+            Self.evictIfNeeded(in: directory, budget: budget)
+        }
     }
 
-    private nonisolated func evictIfNeeded(budget: Int) {
+    private static func evictIfNeeded(in baseDirectory: URL, budget: Int) {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
         guard var files = try? fm.contentsOfDirectory(at: baseDirectory, includingPropertiesForKeys: Array(keys)) else { return }
@@ -35,7 +42,15 @@ internal actor DiskCacheLayer {
         let url = url(for: key)
         guard let data = try? Data(contentsOf: url) else { return nil }
         do {
-            return try MeshBlobCoder.decode(data)
+            let blob = try MeshBlobCoder.decode(data)
+            // Touch the file's modification date so `evictIfNeeded` treats this
+            // as a recently-used entry. Without this, the LRU proxy evicts the
+            // entries we keep reading.
+            try? FileManager.default.setAttributes(
+                [.modificationDate: Date()],
+                ofItemAtPath: url.path
+            )
+            return blob
         } catch {
             logger.warning("Persistent cache: failed to decode \(url.lastPathComponent): \(error). Discarding.")
             try? FileManager.default.removeItem(at: url)

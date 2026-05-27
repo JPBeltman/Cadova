@@ -68,6 +68,21 @@ extension GeometryNode {
         if case .empty = contents { true } else { false }
     }
 
+    /// Whether this node's evaluated result is worth persisting to the on-disk
+    /// cache. Trivial leaves (`.shape3D`, `.transform`, `.empty`) are cheaper
+    /// to recompute than to read back through `Manifold(meshGL:)` validation
+    /// plus the JSON-key + SHA256 + file I/O round-trip.
+    var shouldUseDiskCache: Bool {
+        switch contents {
+        case .empty, .shape3D, .transform:
+            return false
+        case .boolean, .convexHull, .refine, .simplify, .select, .decompose,
+             .materialized, .applyMaterial, .extrusion, .trim, .smoothOut,
+             .shape2D, .offset, .projection:
+            return true
+        }
+    }
+
     public func evaluate(in context: EvaluationContext) async throws -> Result {
         switch contents {
         case .empty:
@@ -99,12 +114,17 @@ extension GeometryNode {
         case .materialized (_):
             preconditionFailure("Materialized geometry nodes are pre-cached and cannot be evaluated")
 
-        default:
-            switch D.self {
-            case is D2.Type: return try await evaluate2D(in: context) as! Result
-            case is D3.Type: return try await evaluate3D(in: context) as! Result
-            default: fatalError()
+        case .shape2D, .offset, .projection:
+            guard D.self is D2.Type else {
+                preconditionFailure("2D contents in a non-2D node: \(contents)")
             }
+            return try await evaluate2D(in: context) as! Result
+
+        case .shape3D, .applyMaterial, .extrusion, .trim, .smoothOut:
+            guard D.self is D3.Type else {
+                preconditionFailure("3D contents in a non-3D node: \(contents)")
+            }
+            return try await evaluate3D(in: context) as! Result
         }
     }
 
@@ -127,8 +147,9 @@ extension GeometryNode {
 
             return try EvaluationResult(crossSection)
 
-        default:
-            preconditionFailure("Invalid dimensionality for node type")
+        case .empty, .boolean, .transform, .convexHull, .refine, .simplify, .select,
+             .decompose, .materialized, .shape3D, .applyMaterial, .extrusion, .trim, .smoothOut:
+            preconditionFailure("evaluate2D called for non-2D-leaf node: \(contents)")
         }
     }
 
@@ -171,8 +192,9 @@ extension GeometryNode {
                 manifold.smoothOut(minSharpAngle: minSharpAngle, minSmoothness: minSmoothness)
             }
 
-        default:
-            preconditionFailure("Invalid dimensionality for node type")
+        case .empty, .boolean, .transform, .convexHull, .refine, .simplify, .select,
+             .decompose, .materialized, .shape2D, .offset, .projection:
+            preconditionFailure("evaluate3D called for non-3D-leaf node: \(contents)")
         }
     }
 }
