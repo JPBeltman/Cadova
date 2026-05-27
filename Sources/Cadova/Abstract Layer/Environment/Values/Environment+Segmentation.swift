@@ -85,4 +85,16 @@ public extension Geometry {
     func withDefaultSegmentation() -> D.Geometry {
         withSegmentation(.defaults)
     }
+
+    /// Applies a coarse draft segmentation to this geometry.
+    ///
+    /// Useful while iterating on a model — `Segmentation.draft` uses noticeably
+    /// larger segments than the default to reduce triangle counts and speed up
+    /// evaluation. Remove the call (or switch back to ``withDefaultSegmentation()``)
+    /// before final export.
+    ///
+    /// - Returns: A new geometry using the draft segmentation setting.
+    func withDraftSegmentation() -> D.Geometry {
+        withSegmentation(.draft)
+    }
 }

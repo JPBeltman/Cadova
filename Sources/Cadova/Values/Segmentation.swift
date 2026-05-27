@@ -27,6 +27,20 @@ public enum Segmentation: Sendable, Hashable, Codable {
     /// between performance and visual quality.
     public static let defaults = Segmentation.adaptive(minAngle: 2°, minSize: 0.15)
 
+    /// A coarse segmentation preset for fast iteration.
+    ///
+    /// Yields roughly 4× larger segments than `.defaults`, dramatically reducing
+    /// triangle counts for live-reload workflows. Switch back to `.defaults` (or
+    /// remove the override) before exporting a model for printing or final use.
+    ///
+    /// ```swift
+    /// try await generator.build(named: "draft", options: .format3D(.threeMF)) {
+    ///     Environment { $0.segmentation = .draft }
+    ///     MyShape()
+    /// }
+    /// ```
+    public static let draft = Segmentation.adaptive(minAngle: 5°, minSize: 1.0)
+
     /// Computes the number of segments required to approximate a full circle of the given radius.
     ///
     /// The number of segments is determined either by a fixed count or, in adaptive mode, based on
