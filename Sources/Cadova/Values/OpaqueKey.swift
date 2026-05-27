@@ -12,16 +12,11 @@ internal struct OpaqueKey: Hashable, Sendable, Codable, CustomDebugStringConvert
     }
 
     static func == (left: Self, right: Self) -> Bool {
-        func compare<T: Equatable, U: Equatable>(lhs: T, rhs: U) -> Bool {
-            if let rhsAsT = rhs as? T, lhs == rhsAsT {
-                return true
-            } else if let lhsAsU = lhs as? U, lhsAsU == rhs {
-                return true
-            } else {
-                return false
-            }
-        }
-        return compare(lhs: left.content, rhs: right.content)
+        // `AnyHashable` boxes a `Hashable` value and uses the underlying
+        // type's own `Equatable` for comparison, returning false when the
+        // concrete types differ. This is the same semantic relied upon by
+        // Swift's standard library (e.g. `Set<AnyHashable>`).
+        AnyHashable(left.content) == AnyHashable(right.content)
     }
 
     var debugDescription: String {
@@ -36,16 +31,20 @@ extension OpaqueKey {
     }
 
     func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
+        // Verify the type can round-trip *before* writing anything, so a failure
+        // does not produce a partially-written key that decodes incorrectly.
+        guard let mangledType = _mangledTypeName(type(of: content)),
+              _typeByName(mangledType) != nil
+        else {
+            throw EncodingError.invalidValue(content, .init(
+                codingPath: encoder.codingPath,
+                debugDescription: "Cannot resolve a stable mangled type name for \(type(of: content)). This usually means the type lacks runtime metadata (e.g. stripped in release builds)."
+            ))
+        }
 
-        let mangledType = _mangledTypeName(type(of: content))
+        var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(mangledType, forKey: .type)
         try container.encode(content, forKey: .value)
-
-        guard let mangledType, _typeByName(mangledType) != nil else {
-            logger.error("Encoding a mangled type name that can't be interpreted: \(mangledType ?? "nil")")
-            return
-        }
     }
 
     init(from decoder: Decoder) throws {
