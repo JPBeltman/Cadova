@@ -4,12 +4,14 @@ import CryptoKit
 internal actor DiskCacheLayer {
     let baseDirectory: URL
     private let maxBytes: Int
+    private let maxBlobBytes: Int
 
     init(persistentCache: PersistentCache) throws {
         self.baseDirectory = persistentCache.directory
             .appendingPathComponent("v1", isDirectory: true)
             .appendingPathComponent("3d", isDirectory: true)
         self.maxBytes = persistentCache.maxBytes
+        self.maxBlobBytes = persistentCache.maxBlobBytes
         try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
         // Run eviction off the init critical path so it can't block the first build.
         let directory = self.baseDirectory
@@ -40,6 +42,12 @@ internal actor DiskCacheLayer {
 
     func read(key: String) -> MeshBlob3D? {
         let url = url(for: key)
+        // Skip oversized blobs without paying for the disk read: hydrating
+        // them costs nearly as much as fresh evaluation.
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > maxBlobBytes {
+            return nil
+        }
         guard let data = try? Data(contentsOf: url) else { return nil }
         do {
             let blob = try MeshBlobCoder.decode(data)
@@ -62,6 +70,10 @@ internal actor DiskCacheLayer {
         let url = url(for: key)
         let tmp = url.appendingPathExtension("tmp-\(UUID().uuidString)")
         let data = MeshBlobCoder.encode(blob)
+        if data.count > maxBlobBytes {
+            logger.debug("Persistent cache: skipping write for \(key.prefix(8))… (\(data.count) > \(maxBlobBytes) bytes)")
+            return
+        }
         do {
             try data.write(to: tmp, options: .atomic)
             try FileManager.default.replaceItem(at: url, withItemAt: tmp,
