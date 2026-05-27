@@ -52,11 +52,6 @@ public struct ModelFileGenerator {
         self.evaluationContext = EvaluationContext(persistentCache: persistentCache)
     }
 
-    // Phase 1 instrumentation — remove before merging upstream.
-    public func dumpCacheStats() async {
-        await evaluationContext.dumpCacheStats()
-    }
-
     /// Renders a model to a standard file format based on the provided geometry.
     ///
     /// Use this function to construct a 3D or 2D model to a file which can then be used in memory

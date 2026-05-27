@@ -25,10 +25,16 @@ extension GeometryNode {
             return Self(.boolean(children, type: type))
 
         case .union:
-            // Flatten unions
+            // Flatten unions; sort deterministically so cache keys are stable across processes.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
             children = children
                 .flatMap { $0.unionChildren ?? [$0] }
-                .sorted(using: KeyPathComparator(\.hashValue))
+                .sorted { a, b in
+                    let da = (try? encoder.encode(a)) ?? Data()
+                    let db = (try? encoder.encode(b)) ?? Data()
+                    return da.lexicographicallyPrecedes(db)
+                }
         }
 
         let filteredChildren = children.filter { !$0.isEmpty }

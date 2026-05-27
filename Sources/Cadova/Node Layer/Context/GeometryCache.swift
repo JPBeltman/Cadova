@@ -6,33 +6,21 @@ import Manifold3D
 internal actor GeometryCache<D: Dimensionality> {
     private var entries: [D.Node: Task<D.Node.Result, any Error>] = [:]
 
-    // Phase 1 instrumentation — remove before merging upstream.
-    private(set) var hits: Int = 0
-    private(set) var misses: Int = 0
-    private(set) var diskHits: Int = 0
-    private(set) var diskWrites: Int = 0
-    private(set) var evalTimeSeconds: Double = 0
-
     func result(for node: D.Node, in context: EvaluationContext) async throws -> D.Node.Result {
         guard !node.isEmpty else { return .empty }
 
         if let existing = entries[node] {
-            hits += 1
             return try await existing.value
         }
 
         if let cached = await tryReadDisk(node: node, context: context) {
-            diskHits += 1
             entries[node] = Task { cached }
             return cached
         }
 
-        misses += 1
         let task = Task { try await node.evaluate(in: context).baked() }
         entries[node] = task
-        let start = Date()
         let result = try await task.value
-        evalTimeSeconds += Date().timeIntervalSince(start)
 
         await tryWriteDisk(node: node, result: result, context: context)
         return result
@@ -59,7 +47,6 @@ internal actor GeometryCache<D: Dimensionality> {
         guard let blob = PersistentCacheBridge.blob(from: (result as Any) as! EvaluationResult<D3>) else { return }
         guard let key = try? DiskCacheKey.compute(for: node) else { return }
         await disk.write(key: key, blob: blob)
-        diskWrites += 1
     }
 }
 

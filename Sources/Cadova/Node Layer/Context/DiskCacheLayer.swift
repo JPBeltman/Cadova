@@ -9,6 +9,26 @@ internal actor DiskCacheLayer {
             .appendingPathComponent("v1", isDirectory: true)
             .appendingPathComponent("3d", isDirectory: true)
         try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
+        evictIfNeeded(budget: persistentCache.maxBytes)
+    }
+
+    private nonisolated func evictIfNeeded(budget: Int) {
+        let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        guard var files = try? fm.contentsOfDirectory(at: baseDirectory, includingPropertiesForKeys: Array(keys)) else { return }
+        files.sort { a, b in
+            let ta = (try? a.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
+            let tb = (try? b.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
+            return ta < tb
+        }
+        var total = files.reduce(0) { sum, url in
+            sum + ((try? url.resourceValues(forKeys: keys).fileSize) ?? 0)
+        }
+        for url in files where total > budget {
+            let size = (try? url.resourceValues(forKeys: keys).fileSize) ?? 0
+            try? fm.removeItem(at: url)
+            total -= size
+        }
     }
 
     func read(key: String) -> MeshBlob3D? {

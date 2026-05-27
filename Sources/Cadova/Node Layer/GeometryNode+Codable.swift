@@ -113,7 +113,13 @@ extension GeometryNode: Codable {
             var children = try container.decode([D.Node].self, forKey: .children)
 
             if type == .union {
-                children.sort(using: KeyPathComparator(\.hashValue))
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .sortedKeys
+                children.sort { a, b in
+                    let da = (try? encoder.encode(a)) ?? Data()
+                    let db = (try? encoder.encode(b)) ?? Data()
+                    return da.lexicographicallyPrecedes(db)
+                }
             }
 
             self.init(.boolean(children, type: type))
