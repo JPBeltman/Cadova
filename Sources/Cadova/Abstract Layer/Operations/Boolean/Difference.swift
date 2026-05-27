@@ -1,7 +1,7 @@
 import Foundation
 import Manifold3D
 
-fileprivate struct Difference<D: Dimensionality>: Geometry {
+internal struct Difference<D: Dimensionality>: Geometry {
     let positive: @Sendable () -> D.Geometry
     let negative: @Sendable () -> D.Geometry
 
