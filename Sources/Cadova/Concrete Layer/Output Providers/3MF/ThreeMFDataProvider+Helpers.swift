@@ -19,47 +19,17 @@ struct TriangleOIDMapping {
         self.sortedEntries = entries
     }
 
-    /// Looks up the original ID for a triangle index via binary search on
-    /// `sortedEntries`. For sequential 0..N iteration prefer ``Cursor``,
-    /// which amortizes to O(1) per lookup.
     func originalID(for triangleIndex: Int) -> Manifold.OriginalID? {
-        var low = 0
-        var high = sortedEntries.count - 1
-        while low <= high {
-            let mid = (low + high) / 2
-            let entry = sortedEntries[mid]
-            if triangleIndex < entry.range.lowerBound {
-                high = mid - 1
-            } else if triangleIndex >= entry.range.upperBound {
-                low = mid + 1
-            } else {
-                return entry.originalID
+        for (range, originalID) in sortedEntries {
+            if range.lowerBound > triangleIndex {
+                return nil
+            }
+            if range.upperBound > triangleIndex {
+                return originalID
             }
         }
         return nil
     }
-
-    /// Forward-only cursor for iterating triangles in ascending index order.
-    /// Each lookup is amortized O(1) — the cursor only advances.
-    struct Cursor {
-        private let entries: [Entry]
-        private var index: Int = 0
-
-        init(mapping: TriangleOIDMapping) {
-            self.entries = mapping.sortedEntries
-        }
-
-        mutating func originalID(for triangleIndex: Int) -> Manifold.OriginalID? {
-            while index < entries.count, entries[index].range.upperBound <= triangleIndex {
-                index += 1
-            }
-            guard index < entries.count else { return nil }
-            let entry = entries[index]
-            return entry.range.contains(triangleIndex) ? entry.originalID : nil
-        }
-    }
-
-    func cursor() -> Cursor { Cursor(mapping: self) }
 }
 
 extension Metadata {

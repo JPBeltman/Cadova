@@ -38,87 +38,40 @@ extension Collection where Element: Sendable {
 }
 
 extension Sequence where Element: Sendable {
-    /// Concurrently maps each element via `transform`, returning results in input order.
-    ///
-    /// - Parameters:
-    ///   - maxConcurrency: Upper bound on tasks running simultaneously. Defaults to
-    ///     `.max` (unlimited — the historical behavior). Pass a smaller value when
-    ///     the per-element work is heavy and the sequence is long, to avoid
-    ///     scheduling thrash. Must be at least 1.
-    ///   - transform: Per-element async transform.
-    func asyncMap<T: Sendable>(
-        maxConcurrency: Int = .max,
-        _ transform: @Sendable @escaping (Element) async throws -> T
-    ) async rethrows -> [T] {
-        precondition(maxConcurrency >= 1, "maxConcurrency must be at least 1")
-        return try await withThrowingTaskGroup(of: (Int, T).self) { group in
-            var iterator = self.enumerated().makeIterator()
-            var added = 0
-
-            // Prime the group with up to `maxConcurrency` tasks.
-            while added < maxConcurrency, let (index, element) = iterator.next() {
+    func asyncMap<T: Sendable>(_ transform: @Sendable @escaping (Element) async throws -> T) async rethrows -> [T] {
+        try await withThrowingTaskGroup(of: (Int, T).self) { group in
+            var count = 0
+            for (index, element) in self.enumerated() {
                 group.addTask {
                     let value = try await transform(element)
                     return (index, value)
                 }
-                added += 1
+                count += 1
             }
 
-            // Collect results, refilling one task per completion so the group
-            // never exceeds `maxConcurrency` in flight.
-            var results: [T?] = []
-            while let (index, value) = try await group.next() {
-                if index >= results.count {
-                    results.append(contentsOf: repeatElement(T?.none, count: index - results.count + 1))
-                }
-                results[index] = value
-
-                if let (nextIndex, nextElement) = iterator.next() {
-                    group.addTask {
-                        let value = try await transform(nextElement)
-                        return (nextIndex, value)
-                    }
-                }
+            var results = Array<T?>(repeating: nil, count: count)
+            for try await (index, result) in group {
+                results[index] = result
             }
 
             return results.map { $0! }
         }
     }
 
-    /// Concurrently maps each element via `transform`, dropping `nil` results,
-    /// preserving the input order of non-`nil` values.
-    ///
-    /// See ``asyncMap(maxConcurrency:_:)`` for `maxConcurrency` semantics.
-    func asyncCompactMap<T: Sendable>(
-        maxConcurrency: Int = .max,
-        _ transform: @Sendable @escaping (Element) async throws -> T?
-    ) async rethrows -> [T] {
-        precondition(maxConcurrency >= 1, "maxConcurrency must be at least 1")
-        return try await withThrowingTaskGroup(of: (Int, T?).self) { group in
-            var iterator = self.enumerated().makeIterator()
-            var added = 0
-
-            while added < maxConcurrency, let (index, element) = iterator.next() {
+    func asyncCompactMap<T: Sendable>(_ transform: @Sendable @escaping (Element) async throws -> T?) async rethrows -> [T] {
+        try await withThrowingTaskGroup(of: (Int, T?).self) { group in
+            var count = 0
+            for (index, element) in self.enumerated() {
                 group.addTask {
                     let value = try await transform(element)
                     return (index, value)
                 }
-                added += 1
+                count += 1
             }
 
-            var results: [T?] = []
-            while let (index, value) = try await group.next() {
-                if index >= results.count {
-                    results.append(contentsOf: repeatElement(T?.none, count: index - results.count + 1))
-                }
-                results[index] = value
-
-                if let (nextIndex, nextElement) = iterator.next() {
-                    group.addTask {
-                        let value = try await transform(nextElement)
-                        return (nextIndex, value)
-                    }
-                }
+            var results = Array<T?>(repeating: nil, count: count)
+            for try await (index, result) in group {
+                results[index] = result
             }
 
             return results.compactMap { $0 }
