@@ -1,6 +1,6 @@
 import Foundation
 
-internal enum PersistentCacheError: Error {
+internal enum PersistentCacheError: Error, Equatable {
     case invalidFormat
     case unsupportedVersion(UInt32)
     case truncatedData
