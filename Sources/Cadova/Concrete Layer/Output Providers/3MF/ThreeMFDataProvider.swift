@@ -53,8 +53,9 @@ struct ThreeMFDataProvider: OutputDataProvider {
         let propertyReferencesByOID = materials.mapValues(addMaterial)
         let defaultProperty = part.defaultMaterial.map(addMaterial)
 
+        var oidCursor = triangleOIDs.cursor()
         let triangles = manifoldTriangles.enumerated().map { index, t in
-            let originalID = triangleOIDs.originalID(for: index)
+            let originalID = oidCursor.originalID(for: index)
             let materialProperty = originalID.flatMap { propertyReferencesByOID[$0] }
 
             return ThreeMF.Mesh.Triangle(
