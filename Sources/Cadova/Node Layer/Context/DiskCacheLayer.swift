@@ -24,7 +24,11 @@ internal actor DiskCacheLayer {
     private static func evictIfNeeded(in baseDirectory: URL, budget: Int) {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
-        guard var files = try? fm.contentsOfDirectory(at: baseDirectory, includingPropertiesForKeys: Array(keys)) else { return }
+        guard let all = try? fm.contentsOfDirectory(at: baseDirectory, includingPropertiesForKeys: Array(keys)) else { return }
+        // Skip in-flight `.mesh.tmp-<uuid>` writes and any non-cache files that
+        // happen to share the directory — deleting a tmp file mid-write would
+        // race with an atomic-rename from another process.
+        var files = all.filter { $0.pathExtension == "mesh" }
         files.sort { a, b in
             let ta = (try? a.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast
             let tb = (try? b.resourceValues(forKeys: keys).contentModificationDate) ?? .distantPast

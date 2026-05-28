@@ -62,6 +62,10 @@ internal actor GeometryCache<D: Dimensionality> {
         return (result as Any) as? D.Node.Result
     }
 
+    // TODO: detaching this write would let `result(for:)` return as soon as the in-memory
+    // result is ready instead of waiting on disk I/O. Doing so safely requires a flush
+    // hook (e.g. on `EvaluationContext`) plumbed through `ModelFile.data()` so the cache
+    // is durable before the process exits, and so tests can observe the on-disk state.
     private func tryWriteDisk(node: D.Node, result: D.Node.Result, context: EvaluationContext) async {
         guard D.self is D3.Type, let disk = context.diskCache else { return }
         guard node.shouldUseDiskCache else { return }
