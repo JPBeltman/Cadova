@@ -29,70 +29,52 @@ struct BinarySTLDataProvider: OutputDataProvider {
         let vertices = meshGL.vertices
         let triangles = meshGL.triangles
 
-        // Layout of a binary STL file:
-        //   80 byte header
-        //    4 byte triangle count (UInt32)
-        //  then per triangle:
-        //   12 bytes normal  (3 × Float32)
-        //   12 bytes vertex A
-        //   12 bytes vertex B
-        //   12 bytes vertex C
-        //    2 bytes attribute count (UInt16)
-        let triangleByteSize = MemoryLayout<Float32>.size * 3 * 4 + MemoryLayout<UInt16>.size
-        let totalSize = 80 + MemoryLayout<UInt32>.size + triangles.count * triangleByteSize
-
-        // Build into a contiguous `[UInt8]`, then wrap in `Data` once at the end.
-        // This avoids ~14 small Data allocations per triangle.
-        var bytes = [UInt8](repeating: 0, count: totalSize)
-
-        bytes.withUnsafeMutableBufferPointer { buffer in
-            let base = buffer.baseAddress!
-            var offset = 0
-
-            // Header (zero-filled, with the textual prefix copied in)
-            let nameData = Data(header.utf8.prefix(80)).replacing("\n".utf8, with: [0])
-            _ = nameData.copyBytes(to: UnsafeMutableBufferPointer(start: base, count: nameData.count))
-            offset += 80
-
-            func writeUInt32(_ value: UInt32) {
-                var v = value.littleEndian
-                memcpy(base.advanced(by: offset), &v, 4)
-                offset += 4
-            }
-
-            func writeUInt16(_ value: UInt16) {
-                var v = value.littleEndian
-                memcpy(base.advanced(by: offset), &v, 2)
-                offset += 2
-            }
-
-            func writeFloat(_ value: Double) {
-                var v = Float32(value).bitPattern.littleEndian
-                memcpy(base.advanced(by: offset), &v, 4)
-                offset += 4
-            }
-
-            func writeVector(_ vector: Vector3D) {
-                writeFloat(vector.x)
-                writeFloat(vector.y)
-                writeFloat(vector.z)
-            }
-
-            writeUInt32(UInt32(triangles.count))
-
-            for triangle in triangles {
-                let normal = ((vertices[triangle.b] - vertices[triangle.a])
-                                × (vertices[triangle.c] - vertices[triangle.a])).normalized
-                writeVector(normal)
-                writeVector(vertices[triangle.a])
-                writeVector(vertices[triangle.b])
-                writeVector(vertices[triangle.c])
-                writeUInt16(0) // attribute byte count
-            }
-
-            assert(offset == totalSize)
+        func triangleNormal(_ triangle: Manifold3D.Triangle) -> Vector3D {
+            ((vertices[triangle.b] - vertices[triangle.a]) × (vertices[triangle.c] - vertices[triangle.a])).normalized
         }
 
-        return Data(bytes)
+        func append(_ int: UInt32) {
+            var value = int.littleEndian
+            data.append(Data(bytes: &value, count: 4))
+        }
+
+        func append(_ int: UInt16) {
+            var value = int.littleEndian
+            data.append(Data(bytes: &value, count: 2))
+        }
+
+        func append(_ double: Double) {
+            var value = Float32(double).bitPattern.littleEndian
+            data.append(Data(bytes: &value, count: 4))
+        }
+
+        func append(_ vector: Vector3D) {
+            append(vector.x)
+            append(vector.y)
+            append(vector.z)
+        }
+
+        var data = Data(capacity: 80 // 80 byte header
+                        + MemoryLayout<UInt32>.size // 32-bit triangle count
+                        + triangles.count * ( // For each triangle:
+                            MemoryLayout<UInt16>.size // 16-bit attribute count
+                            + MemoryLayout<Float32>.size * 3 * 4 // Single-precision float, three each for four vectors
+                                            ))
+
+        data.append(Data(repeating: 0, count: 80))
+        let nameData = Data(header.utf8.prefix(80)).replacing("\n".utf8, with: [0])
+        data.replaceSubrange(0..<nameData.count, with: nameData)
+
+        append(UInt32(triangles.count))
+
+        for triangle in triangles {
+            append(triangleNormal(triangle))
+            append(vertices[triangle.a])
+            append(vertices[triangle.b])
+            append(vertices[triangle.c])
+            append(UInt16(0)) // attribute byte count
+        }
+
+        return data
     }
 }

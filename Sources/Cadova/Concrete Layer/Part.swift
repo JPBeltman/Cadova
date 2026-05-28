@@ -146,9 +146,7 @@ internal struct PartCatalog: ResultElement {
 
     var mergedOutputs: [Part: D3.BuildResult] {
         parts.mapValues { outputs in
-            outputs.count == 1
-                ? outputs[0]
-                : D3.BuildResult(combining: outputs, operationType: .union)
+            D3.BuildResult(combining: outputs, operationType: .union)
         }
     }
 
