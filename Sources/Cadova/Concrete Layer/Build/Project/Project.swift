@@ -65,6 +65,7 @@ import Foundation
 public func Project(
     root url: URL?,
     options: ModelOptions...,
+    cache: ModelCache? = nil,
     @ProjectContentBuilder content: @Sendable @escaping () async -> [BuildDirective]
 ) async {
     // Collect directives
@@ -89,7 +90,7 @@ public func Project(
     // Build models and groups
     let groups = directives.compactMap(\.group)
     guard models.isEmpty == false || groups.isEmpty == false else { return }
-    let context = EvaluationContext()
+    let context = cache?.context ?? EvaluationContext()
 
     let constantEnvironment = environment
 
@@ -107,11 +108,13 @@ public func Project(
 public func Project(
     root: String? = nil,
     options: ModelOptions...,
+    cache: ModelCache? = nil,
     @ProjectContentBuilder content: @Sendable @escaping () async -> [BuildDirective]
 ) async {
     await Project(
         root: root.map { URL(expandingFilePath: $0) },
         options: .init(options),
+        cache: cache,
         content: content
     )
 }
@@ -143,6 +146,7 @@ public func Project(
     packageRelative root: String,
     sourceFile: String = #filePath,
     options: ModelOptions...,
+    cache: ModelCache? = nil,
     @ProjectContentBuilder content: @Sendable @escaping () async -> [BuildDirective]
 ) async {
     let sourceURL = URL(filePath: sourceFile)
@@ -152,6 +156,7 @@ public func Project(
     await Project(
         root: outputURL,
         options: .init(options),
+        cache: cache,
         content: content
     )
 }

@@ -30,9 +30,11 @@ public struct ModelFileGenerator {
     public static func build(
         named name: String? = nil,
         options: ModelOptions...,
+        cache: ModelCache? = nil,
         @ModelContentBuilder content: @Sendable @escaping () -> [BuildDirective]
     ) async throws -> ModelFile {
-        return try await ModelFileGenerator().build(named: name, options: options, content: content)
+        let generator = cache.map { ModelFileGenerator(cache: $0) } ?? ModelFileGenerator()
+        return try await generator.build(named: name, options: options, content: content)
     }
 
     private let evaluationContext: EvaluationContext
@@ -43,13 +45,22 @@ public struct ModelFileGenerator {
         self.evaluationContext = EvaluationContext()
     }
 
+    /// Creates a ``ModelFileGenerator`` that uses the provided ``ModelCache``.
+    ///
+    /// Pass a shared ``ModelCache`` to reuse evaluated geometry across multiple generators
+    /// or alongside standalone ``Model`` builds. The cache may be in-memory or backed by
+    /// on-disk persistence — see ``ModelCache`` for details.
+    public init(cache: ModelCache) {
+        self.evaluationContext = cache.context
+    }
+
     /// Creates a ``ModelFileGenerator`` with an on-disk persistent cache.
     ///
-    /// Evaluated 3D geometry is written to the cache after the first run and reloaded on
-    /// subsequent runs, dramatically speeding up tight iteration loops where most sub-trees
-    /// are unchanged. See ``PersistentCache`` for limitations.
+    /// Convenience for ``init(cache:)`` with a fresh ``ModelCache`` wrapping the given
+    /// ``PersistentCache``. Use ``init(cache:)`` directly when sharing a cache across
+    /// multiple generators or alongside standalone ``Model`` builds.
     public init(persistentCache: PersistentCache) {
-        self.evaluationContext = EvaluationContext(persistentCache: persistentCache)
+        self.init(cache: ModelCache(persistent: persistentCache))
     }
 
     /// Renders a model to a standard file format based on the provided geometry.

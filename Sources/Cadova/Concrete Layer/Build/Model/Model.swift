@@ -21,6 +21,7 @@ public struct Model: Sendable, ModelBuildable {
 
     private let directives: @Sendable () -> [BuildDirective]
     private let options: ModelOptions
+    private let cache: ModelCache?
 
     /// Creates and exports a model to the current working directory based on the provided geometry.
     ///
@@ -73,16 +74,20 @@ public struct Model: Sendable, ModelBuildable {
     public init(
         _ name: String,
         options: ModelOptions...,
+        cache: ModelCache? = nil,
         @ModelContentBuilder content: @Sendable @escaping () -> [BuildDirective]
     ) async {
         self.name = name
         directives = content
         self.options = .init(options)
+        self.cache = cache
 
         if ModelContext.current.isCollectingModels == false {
-            if let url = await build().first {
+            if let url = await build(context: cache?.context ?? .init()).first {
                 try? Platform.revealFiles([url])
             }
+        } else if cache != nil {
+            logger.warning(#"Model "\#(name)" was created inside a Project with its own `cache:` argument — the Project's cache (or a fresh one) takes precedence. Pass the cache to `Project(..., cache:)` instead."#)
         }
     }
 
